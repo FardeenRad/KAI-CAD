@@ -46,7 +46,13 @@ static void convertMarkdown( const wxString& aMarkdownInput, wxString& aHtmlOutp
     sd_markdown_free( markdown );
 
     std::string out( (char*)ob->data, ob->size );
-    aHtmlOutput = From_UTF8( out.data() );
+
+    // Not From_UTF8(): this library is also linked into kicommon, which exports that function, so
+    // on Windows it can't import it.
+    aHtmlOutput = wxString::FromUTF8( out );
+
+    if( aHtmlOutput.IsEmpty() && !out.empty() )
+        aHtmlOutput = wxString::From8BitData( out.data(), out.size() );
 
     /* cleanup */
     bufrelease( ob );

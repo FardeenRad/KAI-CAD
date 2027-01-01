@@ -107,11 +107,11 @@ jobs:
       # First the parts that this project changes, so that a mistake in them shows up early.
       - name: Compile the project window and the Schematic Editor
         timeout-minutes: 160
-        run: cmake --build build --target kicad eeschema_kiface eeschema
+        run: cmake --build build --target kicad eeschema_kiface eeschema -- -k 0
 
       - name: Compile the rest
         timeout-minutes: 150
-        run: cmake --build build
+        run: cmake --build build -- -k 0
 
       # Also after a failure or a timeout: the next run then goes on from there.
       - name: Keep the compile cache
