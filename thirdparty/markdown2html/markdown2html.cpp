@@ -24,9 +24,11 @@
 #include "markdown.h"
 #include "html.h"
 #include "buffer.h"
+#include "markdown2html_safe.h"
 
 
-void ConvertMarkdown2Html( const wxString& aMarkdownInput, wxString& aHtmlOutput )
+static void convertMarkdown( const wxString& aMarkdownInput, wxString& aHtmlOutput,
+                             unsigned int aExtensions, unsigned int aRenderFlags )
 {
     std::string markdownInput( TO_UTF8( aMarkdownInput ) );
 
@@ -37,8 +39,8 @@ void ConvertMarkdown2Html( const wxString& aMarkdownInput, wxString& aHtmlOutput
 #define OUTPUT_UNIT 64
     struct buf* ob = bufnew( OUTPUT_UNIT );
 
-    sdhtml_renderer( &callbacks, &options, 0 );
-    struct sd_markdown* markdown = sd_markdown_new( MKDEXT_TABLES, 16, &callbacks, &options );
+    sdhtml_renderer( &callbacks, &options, aRenderFlags );
+    struct sd_markdown* markdown = sd_markdown_new( aExtensions, 16, &callbacks, &options );
 
     sd_markdown_render( ob, (uint8_t*)markdownInput.data(), markdownInput.size(), markdown );
     sd_markdown_free( markdown );
@@ -49,4 +51,19 @@ void ConvertMarkdown2Html( const wxString& aMarkdownInput, wxString& aHtmlOutput
     /* cleanup */
     bufrelease( ob );
 
+}
+
+
+void ConvertMarkdown2Html( const wxString& aMarkdownInput, wxString& aHtmlOutput )
+{
+    convertMarkdown( aMarkdownInput, aHtmlOutput, MKDEXT_TABLES, 0 );
+}
+
+
+void ConvertUntrustedMarkdown2Html( const wxString& aMarkdownInput, wxString& aHtmlOutput )
+{
+    convertMarkdown( aMarkdownInput, aHtmlOutput,
+                     MKDEXT_TABLES | MKDEXT_FENCED_CODE | MKDEXT_AUTOLINK
+                             | MKDEXT_NO_INTRA_EMPHASIS,
+                     HTML_ESCAPE | HTML_SKIP_IMAGES | HTML_SAFELINK | HTML_HARD_WRAP );
 }

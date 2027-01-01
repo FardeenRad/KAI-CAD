@@ -30,6 +30,7 @@
 #include "local_history_pane.h"
 #include "widgets/bitmap_button.h"
 
+#include <claude/claude_chat_panel.h>
 #include <advanced_config.h>
 #include <background_jobs_monitor.h>
 #include <bitmaps.h>
@@ -148,8 +149,10 @@ KICAD_MANAGER_FRAME::KICAD_MANAGER_FRAME( wxWindow* parent, const wxString& titl
         m_restoredFromHistory( false ),
         m_active_project( false ),
         m_showHistoryPanel( false ),
+        m_showClaudeChat( true ),
         m_projectTreePane( nullptr ),
         m_historyPane( nullptr ),
+        m_claudeChat( nullptr ),
         m_launcher( nullptr ),
         m_lastToolbarIconSize( 0 ),
         m_pcmButton( nullptr ),
@@ -246,6 +249,24 @@ KICAD_MANAGER_FRAME::KICAD_MANAGER_FRAME( wxWindow* parent, const wxString& titl
 
     if( m_showHistoryPanel )
         m_auimgr.GetPane( m_historyPane ).Show();
+
+    m_claudeChat = new CLAUDE_CHAT_PANEL( this,
+            [this]()
+            {
+                if( Prj().IsNullProject() )
+                    return wxString( wxS( "Window: KiCad project window\nProject: none open" ) );
+
+                return wxString::Format( wxS( "Window: KiCad project window\nProject file: %s" ),
+                                         Prj().GetProjectFullName() );
+            } );
+
+    m_auimgr.AddPane( m_claudeChat,
+                      EDA_PANE().Palette().Name( CLAUDE_CHAT_PANEL::PaneName() ).Left().Layer( 1 )
+                                .Position( 2 ).Caption( _( "Claude" ) ).PaneBorder( false )
+                                .MinSize( FromDIP( wxSize( 300, 220 ) ) )
+                                .BestSize( FromDIP( wxSize( 320, 360 ) ) )
+                                .Floatable( false ).Movable( false ).CloseButton( true )
+                                .Show( m_showClaudeChat ) );
 
     wxSize client_size = GetClientSize();
     m_notebook = new wxAuiNotebook( this, wxID_ANY, wxPoint( client_size.x, client_size.y ),
@@ -503,6 +524,14 @@ void KICAD_MANAGER_FRAME::setupUIConditions()
             };
 
     manager->SetConditions( KICAD_MANAGER_ACTIONS::showLocalHistory, ACTION_CONDITIONS().Check( historyCond ) );
+
+    auto claudeChatCond =
+            [this]( const SELECTION& )
+            {
+                return m_claudeChat && m_auimgr.GetPane( m_claudeChat ).IsShown();
+            };
+
+    manager->SetConditions( KICAD_MANAGER_ACTIONS::showClaudeChat, ACTION_CONDITIONS().Check( claudeChatCond ) );
 
     // These are just here for text boxes, search boxes, etc. in places such as the standard
     // file dialogs.
@@ -1312,6 +1341,8 @@ void KICAD_MANAGER_FRAME::ProjectChanged()
                 Prj().SaveToHistory( aProjectPath, aFileData );
             },
             Prj().GetHistoryLifetimeToken() );
+
+    m_claudeChat->SetProject( Prj().IsNullProject() ? wxString() : Prj().GetProjectPath() );
 }
 
 
@@ -1325,6 +1356,7 @@ void KICAD_MANAGER_FRAME::LoadSettings( APP_SETTINGS_BASE* aCfg )
 
     m_leftWinWidth = settings->m_LeftWinWidth;
     m_showHistoryPanel = settings->m_ShowHistoryPanel;
+    m_showClaudeChat = settings->m_ShowClaudeChat;
 }
 
 
@@ -1338,6 +1370,7 @@ void KICAD_MANAGER_FRAME::SaveSettings( APP_SETTINGS_BASE* aCfg )
 
     settings->m_LeftWinWidth = m_projectTreePane->GetSize().x;
     settings->m_ShowHistoryPanel = m_historyPane && m_auimgr.GetPane( m_historyPane ).IsShown();
+    settings->m_ShowClaudeChat = m_claudeChat && m_auimgr.GetPane( m_claudeChat ).IsShown();
 
     if( !m_isClosing )
         settings->m_OpenProjects = GetSettingsManager()->GetOpenProjects();
@@ -1504,6 +1537,14 @@ void KICAD_MANAGER_FRAME::ToggleLocalHistory()
     if( show )
         m_historyPane->RefreshHistory( Prj().GetProjectPath() );
 
+    m_auimgr.Update();
+}
+
+
+void KICAD_MANAGER_FRAME::ToggleClaudeChat()
+{
+    wxAuiPaneInfo& pane = m_auimgr.GetPane( m_claudeChat );
+    pane.Show( !pane.IsShown() );
     m_auimgr.Update();
 }
 

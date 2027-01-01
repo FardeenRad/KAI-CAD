@@ -17,6 +17,7 @@
  * with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <claude/claude_chat_panel.h>
 #include <mutex>
 #include <wx/ffile.h>
 
@@ -371,6 +372,8 @@ void SCH_EDIT_FRAME::SaveSettings( APP_SETTINGS_BASE* aCfg )
 
         wxAuiPaneInfo& remoteSymbolPane = m_auimgr.GetPane( RemoteSymbolPaneName() );
         cfg->m_AuiPanels.remote_symbol_show = remoteSymbolPane.IsShown();
+        cfg->m_AuiPanels.claude_chat_show =
+                m_auimgr.GetPane( CLAUDE_CHAT_PANEL::PaneName() ).IsShown();
 
         if( remoteSymbolPane.IsDocked() )
         {

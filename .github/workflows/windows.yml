@@ -1,0 +1,151 @@
+# Builds KiCad with the Claude chat for Windows.
+# Started by hand, because one full build takes hours of the account's included GitHub time.
+name: Windows build
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Make a release with the finished program
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 355
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      CCACHE_DIR: D:\ccache
+      CCACHE_MAXSIZE: 3G
+      CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime,include_file_ctime
+      P: mingw-w64-ucrt-x86_64
+
+    steps:
+      - name: Keep the line endings of the source
+        shell: pwsh
+        run: git config --global core.autocrlf input
+
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git zip
+            mingw-w64-ucrt-x86_64-cc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-ccache
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-boost
+            mingw-w64-ucrt-x86_64-swig
+            mingw-w64-ucrt-x86_64-gettext-tools
+            mingw-w64-ucrt-x86_64-wxwidgets3.4-msw
+            mingw-w64-ucrt-x86_64-wxPython
+            mingw-w64-ucrt-x86_64-cairo
+            mingw-w64-ucrt-x86_64-curl
+            mingw-w64-ucrt-x86_64-freeglut
+            mingw-w64-ucrt-x86_64-glew
+            mingw-w64-ucrt-x86_64-glm
+            mingw-w64-ucrt-x86_64-nng
+            mingw-w64-ucrt-x86_64-protobuf
+            mingw-w64-ucrt-x86_64-abseil-cpp
+            mingw-w64-ucrt-x86_64-libgit2
+            mingw-w64-ucrt-x86_64-ngspice
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-opencascade
+            mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-zstd
+            mingw-w64-ucrt-x86_64-kicad-symbols
+            mingw-w64-ucrt-x86_64-kicad-footprints
+            mingw-w64-ucrt-x86_64-kicad-templates
+
+      - name: Get the compile cache
+        uses: actions/cache/restore@v4
+        with:
+          path: D:\ccache
+          key: ccache-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-
+
+      # The changes that MSYS2 makes to build KiCad with its compiler, from
+      # https://github.com/msys2/MINGW-packages/tree/master/mingw-w64-kicad
+      - name: Prepare the source for MSYS2
+        run: for file in tools/claude/msys2/*.patch; do git apply --ignore-whitespace "$file"; done
+
+      - name: Configure
+        run: |
+          cmake -G Ninja -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/ucrt64 \
+            -DCMAKE_PREFIX_PATH=/ucrt64 \
+            -DDEFAULT_INSTALL_PATH=/ucrt64 \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_FLAGS="-w -fpch-preprocess" \
+            -DwxWidgets_CONFIG_EXECUTABLE=/ucrt64/bin/wx-config-3.4 \
+            -DOCC_INCLUDE_DIR=/ucrt64/include/opencascade \
+            -DNGSPICE_ROOT_DIR=/ucrt64 \
+            -DPYTHON_EXECUTABLE=/ucrt64/bin/python.exe \
+            -DPYTHON_INCLUDE_DIR="$(python -c 'from sysconfig import get_paths as p; print(p()["include"])')" \
+            -DPYTHON_ROOT_DIR=/ucrt64 \
+            -DKICAD_SCRIPTING_WXPYTHON=ON \
+            -DKICAD_BUILD_I18N=ON \
+            -DKICAD_BUILD_QA_TESTS=OFF
+
+      # First the parts that this project changes, so that a mistake in them shows up early.
+      - name: Compile the project window and the Schematic Editor
+        timeout-minutes: 160
+        run: cmake --build build --target kicad eeschema_kiface eeschema
+
+      - name: Compile the rest
+        timeout-minutes: 150
+        run: cmake --build build
+
+      # Also after a failure or a timeout: the next run then goes on from there.
+      - name: Keep the compile cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: D:\ccache
+          key: ccache-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Make the program folder
+        run: tools/claude/package_windows.sh build "$PWD/out"
+
+      - name: Check that it starts
+        shell: pwsh
+        run: tools/claude/check_windows.ps1 -Folder "$PWD\out\KiCad-Claude" -Picture "$PWD\start.png"
+
+      - name: Zip
+        run: cd out && zip -q -r -9 ../KiCad-Claude-windows.zip KiCad-Claude && ls -lh ..
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: start-picture
+          path: start.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Publish
+        if: inputs.publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" KiCad-Claude-windows.zip `
+            --target "${{ github.sha }}" `
+            --title "KiCad with Claude, build ${{ github.run_number }}" `
+            --notes "Unzip the folder and start bin\kicad.exe. Based on KiCad 10.0.9."

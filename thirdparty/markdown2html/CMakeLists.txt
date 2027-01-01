@@ -27,3 +27,7 @@ add_library(markdown_lib STATIC
             )
 
 target_include_directories( markdown_lib PRIVATE md_parser html_formatter )
+target_include_directories( markdown_lib INTERFACE ${CMAKE_CURRENT_SOURCE_DIR} )
+
+# Also linked into the kicommon shared library
+set_target_properties( markdown_lib PROPERTIES POSITION_INDEPENDENT_CODE ON )

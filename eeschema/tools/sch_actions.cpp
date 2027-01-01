@@ -131,6 +131,12 @@ TOOL_ACTION SCH_ACTIONS::showRemoteSymbolPanel( TOOL_ACTION_ARGS()
         .Tooltip( _( "Show/hide the remote symbol panel" ) )
         .Icon( BITMAPS::library_browser ) );
 
+TOOL_ACTION SCH_ACTIONS::showClaudeChat( TOOL_ACTION_ARGS()
+        .Name( "eeschema.ClaudeChat.showPanel" )
+        .Scope( AS_GLOBAL )
+        .FriendlyName( _( "Claude" ) )
+        .Tooltip( _( "Show/hide the Claude chat" ) ) );
+
 TOOL_ACTION SCH_ACTIONS::saveSheetAsDesignBlock( TOOL_ACTION_ARGS()
         .Name( "eeschema.SchDesignBlockControl.saveSheetAsDesignBlock" )
         .Scope( AS_GLOBAL )

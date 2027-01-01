@@ -270,6 +270,9 @@ EESCHEMA_SETTINGS::EESCHEMA_SETTINGS() :
     m_params.emplace_back( new PARAM<int>( "aui.design_blocks_panel_float_height",
             &m_AuiPanels.design_blocks_panel_float_height, -1 ) );
 
+    m_params.emplace_back( new PARAM<bool>( "aui.claude_chat_show",
+            &m_AuiPanels.claude_chat_show, true ) );
+
     m_params.emplace_back( new PARAM<bool>( "aui.remote_symbol_show",
             &m_AuiPanels.remote_symbol_show, false ) );
 

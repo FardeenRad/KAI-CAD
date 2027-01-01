@@ -59,6 +59,7 @@ class SCH_JUNCTION;
 class SCHEMATIC;
 class SCH_COMMIT;
 class SCH_DESIGN_BLOCK_PANE;
+class CLAUDE_CHAT_PANEL;
 class PANEL_REMOTE_SYMBOL;
 class DIALOG_BOOK_REPORTER;
 class DIALOG_ERC;
@@ -850,6 +851,8 @@ public:
 
     void ToggleRemoteSymbolPanel();
 
+    void ToggleClaudeChat();
+
 
     DIALOG_BOOK_REPORTER* GetSymbolDiffDialog();
 
@@ -1098,6 +1101,7 @@ private:
     std::vector<LIB_ID>         m_designBlockHistoryList;
     SCH_DESIGN_BLOCK_PANE*      m_designBlocksPane;
     PANEL_REMOTE_SYMBOL*        m_remoteSymbolPane;
+    CLAUDE_CHAT_PANEL*          m_claudeChat;
 
     wxChoice*                   m_currentVariantCtrl;
 

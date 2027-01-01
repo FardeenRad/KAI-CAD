@@ -193,6 +193,8 @@ void SCH_EDIT_FRAME::doReCreateMenuBar()
         remoteSymbolItem->SetHelp( _( "Search signed-in remote symbol providers and download verified libraries." ) );
     }
 
+    showHidePanels->Add( SCH_ACTIONS::showClaudeChat, ACTION_MENU::CHECK );
+
     viewMenu->Add( showHidePanels );
 
     viewMenu->AppendSeparator();

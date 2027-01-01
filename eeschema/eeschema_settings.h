@@ -109,6 +109,7 @@ public:
         int  design_blocks_panel_float_width;
         int  design_blocks_panel_float_height;
         bool remote_symbol_show;
+        bool claude_chat_show;
         int  remote_symbol_panel_docked_width;
         int  remote_symbol_panel_float_width;
         int  remote_symbol_panel_float_height;

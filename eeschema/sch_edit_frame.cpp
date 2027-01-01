@@ -22,6 +22,7 @@
  * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA
  */
 
+#include <claude/claude_chat_panel.h>
 #include <algorithm>
 #include <api/api_handler_sch.h>
 #include <api/api_server.h>
@@ -173,6 +174,7 @@ SCH_EDIT_FRAME::SCH_EDIT_FRAME( KIWAY* aKiway, wxWindow* aParent ) :
         m_highlightedConnChanged( false ),
         m_designBlocksPane( nullptr ),
         m_remoteSymbolPane( nullptr ),
+        m_claudeChat( nullptr ),
         m_currentVariantCtrl( nullptr )
 {
     m_maximizeByDefault = true;
@@ -236,6 +238,30 @@ SCH_EDIT_FRAME::SCH_EDIT_FRAME( KIWAY* aKiway, wxWindow* aParent ) :
     m_propertiesPanel = new SCH_PROPERTIES_PANEL( this, this );
     m_remoteSymbolPane = new PANEL_REMOTE_SYMBOL( this );
 
+    m_claudeChat = new CLAUDE_CHAT_PANEL( this,
+            [this]()
+            {
+                SCH_SCREEN* screen = GetScreen();
+                wxString    context;
+
+                context << wxS( "Window: Schematic Editor\n" )
+                        << wxS( "Project file: " ) << Prj().GetProjectFullName() << wxS( "\n" )
+                        << wxS( "Top schematic: " ) << Prj().AbsolutePath( Schematic().GetFileName() )
+                        << wxS( "\n" );
+
+                if( screen )
+                {
+                    context << wxS( "Sheet on screen: " )
+                            << GetCurrentSheet().PathHumanReadable( false ) << wxS( ", file " )
+                            << screen->GetFileName() << wxS( "\n" );
+                }
+
+                context << wxS( "Unsaved changes: " )
+                        << ( IsContentModified() ? wxS( "yes" ) : wxS( "no" ) );
+
+                return context;
+            } );
+
     m_propertiesPanel->SetSplitterProportion( eeconfig()->m_AuiPanels.properties_splitter );
 
     m_selectionFilterPanel = new PANEL_SCH_SELECTION_FILTER( this );
@@ -276,6 +302,20 @@ SCH_EDIT_FRAME::SCH_EDIT_FRAME( KIWAY* aKiway, wxWindow* aParent ) :
     m_auimgr.AddPane( m_designBlocksPane, defaultDesignBlocksPaneInfo( this ) );
     m_auimgr.AddPane( m_remoteSymbolPane, defaultRemoteSymbolPaneInfo( this ) );
 
+    wxAuiPaneInfo claudePane = EDA_PANE().Palette().Name( CLAUDE_CHAT_PANEL::PaneName() )
+                      .Caption( _( "Claude" ) )
+                      .Left().Layer( 3 ).Position( 6 )
+                      .TopDockable( false )
+                      .BottomDockable( false )
+                      .CloseButton( true )
+                      .MinSize( FromDIP( wxSize( 300, 220 ) ) )
+                      .BestSize( FromDIP( wxSize( 320, 400 ) ) )
+                      .FloatingSize( FromDIP( wxSize( 360, 520 ) ) );
+
+    // Most of the height of the column.  The other panels have 100000 each.
+    claudePane.dock_proportion = 400000;
+    m_auimgr.AddPane( m_claudeChat, claudePane );
+
     m_auimgr.AddPane( createHighlightedNetNavigator(), defaultNetNavigatorPaneInfo() );
 
     m_auimgr.AddPane( m_tbLeft, EDA_PANE().VToolbar().Name( wxS( "LeftToolbar" ) )
@@ -314,6 +354,7 @@ SCH_EDIT_FRAME::SCH_EDIT_FRAME( KIWAY* aKiway, wxWindow* aParent ) :
     netNavigatorPane.Show( aui_cfg.show_net_nav_panel );
     propertiesPane.Show( aui_cfg.show_properties );
     designBlocksPane.Show( aui_cfg.design_blocks_show );
+    m_auimgr.GetPane( CLAUDE_CHAT_PANEL::PaneName() ).Show( aui_cfg.claude_chat_show );
 
     if( m_remoteSymbolPane && !m_remoteSymbolPane->HasDataSources() )
         remoteSymbolPane.Show( false );
@@ -770,6 +811,12 @@ void SCH_EDIT_FRAME::setupUIConditions()
                 return m_auimgr.GetPane( RemoteSymbolPaneName() ).IsShown();
             };
 
+    auto claudeChatCond =
+            [ this ] (const SELECTION& aSel )
+            {
+                return m_auimgr.GetPane( CLAUDE_CHAT_PANEL::PaneName() ).IsShown();
+            };
+
     auto undoCond =
             [ this ] (const SELECTION& aSel )
             {
@@ -806,6 +853,7 @@ void SCH_EDIT_FRAME::setupUIConditions()
     mgr->SetConditions( ACTIONS::showProperties,           CHECK( propertiesCond ) );
     mgr->SetConditions( SCH_ACTIONS::showDesignBlockPanel, CHECK( designBlockCond ) );
     mgr->SetConditions( SCH_ACTIONS::showRemoteSymbolPanel, CHECK( remoteSymbolCond ) );
+    mgr->SetConditions( SCH_ACTIONS::showClaudeChat,       CHECK( claudeChatCond ) );
     mgr->SetConditions( ACTIONS::toggleGrid,               CHECK( cond.GridVisible() ) );
     mgr->SetConditions( ACTIONS::toggleGridOverrides,      CHECK( cond.GridOverrides() ) );
 
@@ -1517,6 +1565,7 @@ void SCH_EDIT_FRAME::ProjectChanged()
             m_schematic->GetHistoryLifetimeToken() );
 
     m_designBlocksPane->ProjectChanged();
+    m_claudeChat->SetProject( Prj().GetProjectPath() );
 }
 
 
@@ -2975,6 +3024,14 @@ void SCH_EDIT_FRAME::ToggleLibraryTree()
 
         m_auimgr.Update();
     }
+}
+
+
+void SCH_EDIT_FRAME::ToggleClaudeChat()
+{
+    wxAuiPaneInfo& pane = m_auimgr.GetPane( CLAUDE_CHAT_PANEL::PaneName() );
+    pane.Show( !pane.IsShown() );
+    m_auimgr.Update();
 }
 
 

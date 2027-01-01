@@ -215,6 +215,9 @@ set( KICOMMON_SRCS
     dialogs/panel_startwizard_settings_base.cpp
 
     grid_tricks.cpp
+    claude/claude_chat_panel.cpp
+    claude/claude_session.cpp
+
     widgets/aui_json_serializer.cpp
     widgets/bitmap_button.cpp
     widgets/grid_combobox.cpp
@@ -378,6 +381,7 @@ set_target_properties(kicommon PROPERTIES CXX_VISIBILITY_PRESET hidden)
 
 target_link_libraries( kicommon
     core
+    markdown_lib
     kiapi
     kimath
     kiplatform
