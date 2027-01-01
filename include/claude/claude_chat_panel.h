@@ -23,10 +23,13 @@
 #include <functional>
 #include <memory>
 
+#include <claude/claude_tasks.h>
 #include <kicommon.h>
 #include <wx/panel.h>
+#include <wx/timer.h>
 
 class CLAUDE_SESSION;
+class CLAUDE_STEPS_PANEL;
 class HTML_WINDOW;
 class wxButton;
 class wxHtmlLinkEvent;
@@ -34,20 +37,46 @@ class wxStaticText;
 class wxTextCtrl;
 
 /**
- * The docked chat box.  It only displays a #CLAUDE_SESSION, which does the work.
+ * What the chat needs from the window that it is docked in.
+ */
+struct KICOMMON_API CLAUDE_HOST
+{
+    /// Name of the window in the tasks, such as "schematic".
+    wxString window;
+
+    /// Describes what is open in the window, made when the user sends a message.
+    std::function<wxString()> context;
+
+    /// Look if the task is finished.
+    std::function<CLAUDE_CHECK_RESULT( const CLAUDE_TASK& )> check;
+
+    /// Light up this button, and no other.  An empty name means no button.
+    std::function<void( const wxString& )> glow;
+};
+
+
+/**
+ * The docked chat box with the steps above it.  It only displays a #CLAUDE_SESSION, which does
+ * the work.
  */
 class KICOMMON_API CLAUDE_CHAT_PANEL : public wxPanel
 {
 public:
-    /**
-     * @param aContext returns a description of what is open in the window, made when the user
-     *                 sends a message.
-     */
-    CLAUDE_CHAT_PANEL( wxWindow* aParent, std::function<wxString()> aContext );
+    CLAUDE_CHAT_PANEL( wxWindow* aParent, CLAUDE_HOST aHost );
     ~CLAUDE_CHAT_PANEL() override;
 
     /// Show the conversation of this project.
     void SetProject( const wxString& aProjectPath );
+
+    /// The user saved the document of this window.
+    void DocumentSaved();
+
+    /// The user changed the document of this window.  Cheap enough to call for every change.
+    void DocumentChanged();
+
+    void ErcFinished();
+
+    const CLAUDE_TASK_LIST& Plan() const;
 
     static wxString PaneName() { return wxS( "ClaudeChat" ); }
 
@@ -61,8 +90,11 @@ private:
     wxString buildPage() const;
 
 private:
-    std::function<wxString()>       m_context;
+    CLAUDE_HOST                     m_host;
     std::shared_ptr<CLAUDE_SESSION> m_session;
+
+    CLAUDE_STEPS_PANEL* m_steps;
+    wxTimer             m_changeTimer;
 
     wxStaticText* m_status;
     wxButton*     m_newChat;

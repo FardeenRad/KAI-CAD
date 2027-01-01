@@ -37,6 +37,7 @@
 class ACTION_MENU;
 class BITMAP_BUTTON;
 class EDA_BASE_FRAME;
+class SOFT_GLOW;
 class TOOL_ACTION;
 class TOOL_MANAGER;
 class TOOLBAR_CONFIGURATION;
@@ -346,6 +347,14 @@ public:
     bool KiRealize();
 
     /**
+     * Put a soft light around the button of an action, to show the user what to press next.
+     *
+     * @param aAction is the action, or nullptr to turn the light off.
+     * @return true if this toolbar has the button.
+     */
+    bool SetGlow( const TOOL_ACTION* aAction );
+
+    /**
      * Reload all the bitmaps for the tools (e.g. when switching icon themes)
      */
     void RefreshBitmaps();
@@ -414,6 +423,9 @@ protected:
 
     void DoSetToolTipText( const wxString& aTip ) override;
 
+    /// Toolbar item that glows, or wxID_NONE.  Looked up each time as toolbars can be rebuilt.
+    int glowItemId() const;
+
 protected:
     // Timer used to determine when the palette should be opened after a group item is pressed
     EDA_BASE_FRAME*         m_parent;
@@ -432,6 +444,9 @@ protected:
 
     std::map<int, std::unique_ptr<ACTION_GROUP>> m_actionGroups;
     std::map<int, std::unique_ptr<ACTION_MENU>>  m_toolMenus;
+
+    const TOOL_ACTION*         m_glowAction;
+    std::unique_ptr<SOFT_GLOW> m_glow;
 
     /// Selected action per group name
     std::map<std::string, std::string> m_groupSelections;

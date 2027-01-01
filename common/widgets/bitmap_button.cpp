@@ -26,6 +26,7 @@
 #include <pgm_base.h>
 #include <settings/common_settings.h>
 #include <widgets/bitmap_button.h>
+#include <widgets/soft_glow.h>
 #include <wx/button.h>
 #include <wx/dcclient.h>
 #include <wx/renderer.h>
@@ -333,6 +334,9 @@ void BITMAP_BUTTON::OnPaint( wxPaintEvent& aEvent )
     if( bmp.IsOk() )
         dc.DrawBitmap( bmpImg, drawBmpPos, true );
 
+    if( m_glow && m_glow->IsShown() )
+        m_glow->Draw( dc, this, rect );
+
     // Draw the badge
     if( m_showBadge && !m_badgeText.IsEmpty() )
     {
@@ -356,6 +360,21 @@ void BITMAP_BUTTON::OnPaint( wxPaintEvent& aEvent )
         dc.SetTextForeground( m_badgeTextColor );
         dc.DrawText( m_badgeText, rect.GetRightBottom() - box_offset + ( text_padding / 2 ) );
     }
+}
+
+
+void BITMAP_BUTTON::SetGlow( bool aGlow )
+{
+    if( !m_glow )
+    {
+        m_glow = std::make_unique<SOFT_GLOW>(
+                [this]()
+                {
+                    Refresh();
+                } );
+    }
+
+    m_glow->Show( aGlow );
 }
 
 

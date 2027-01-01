@@ -24,6 +24,7 @@
 
 #include "tools/sch_editor_control.h"
 
+#include <claude/claude_chat_panel.h>
 #include <clipboard.h>
 #include <core/base64.h>
 #include <algorithm>
@@ -411,7 +412,9 @@ int SCH_EDITOR_CONTROL::Open( const TOOL_EVENT& aEvent )
 
 int SCH_EDITOR_CONTROL::Save( const TOOL_EVENT& aEvent )
 {
-    m_frame->SaveProject();
+    if( m_frame->SaveProject() )
+        m_frame->GetClaudeChat()->DocumentSaved();
+
     return 0;
 }
 

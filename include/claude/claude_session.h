@@ -26,6 +26,7 @@
 #include <string>
 #include <vector>
 
+#include <claude/claude_tasks.h>
 #include <kicommon.h>
 #include <wx/event.h>
 #include <wx/string.h>
@@ -86,7 +87,7 @@ public:
     /// Stop the answer that is being written.
     void Stop();
 
-    /// Forget the conversation and start a new one.
+    /// Forget the conversation and start a new one.  The steps stay.
     void Clear();
 
     /// Open Claude Code's own sign-in.
@@ -102,6 +103,20 @@ public:
 
     /// What Claude is doing now, such as reading a file.  Empty when there is nothing to show.
     const wxString& Activity() const { return m_activity; }
+
+    const CLAUDE_TASK_LIST& Tasks() const { return m_tasks; }
+
+    /// What is still wrong with the current task.  Empty when there is nothing to show.
+    const wxString& Problem() const { return m_problem; }
+
+    /**
+     * Handle what a window found out about the current task.
+     *
+     * @return true if the task is finished now, so that the next one is the current one.
+     */
+    bool HandleCheck( const CLAUDE_CHECK_RESULT& aResult );
+
+    void SkipTask();
 
     void AddListener( void* aOwner, std::function<void()> aOnChange );
     void RemoveListener( void* aOwner );
@@ -125,6 +140,8 @@ private:
     void handleLine( const std::string& aLine );
     void appendText( const wxString& aText );
     void addInfo( const wxString& aText );
+    void readBlocks();
+    void finishTask();
     void notify();
 
     void     load();
@@ -137,6 +154,8 @@ private:
     wxString                    m_sessionId;
     std::vector<CLAUDE_MESSAGE> m_messages;
     wxString                    m_activity;
+    CLAUDE_TASK_LIST            m_tasks;
+    wxString                    m_problem;
     ACCOUNT                     m_account;
 
     PROCESS*    m_chat;

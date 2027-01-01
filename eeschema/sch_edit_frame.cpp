@@ -23,6 +23,7 @@
  */
 
 #include <claude/claude_chat_panel.h>
+#include "claude_task_check.h"
 #include <algorithm>
 #include <api/api_handler_sch.h>
 #include <api/api_server.h>
@@ -238,7 +239,9 @@ SCH_EDIT_FRAME::SCH_EDIT_FRAME( KIWAY* aKiway, wxWindow* aParent ) :
     m_propertiesPanel = new SCH_PROPERTIES_PANEL( this, this );
     m_remoteSymbolPane = new PANEL_REMOTE_SYMBOL( this );
 
-    m_claudeChat = new CLAUDE_CHAT_PANEL( this,
+    CLAUDE_HOST claudeHost;
+    claudeHost.window = wxS( "schematic" );
+    claudeHost.context =
             [this]()
             {
                 SCH_SCREEN* screen = GetScreen();
@@ -260,7 +263,19 @@ SCH_EDIT_FRAME::SCH_EDIT_FRAME( KIWAY* aKiway, wxWindow* aParent ) :
                         << ( IsContentModified() ? wxS( "yes" ) : wxS( "no" ) );
 
                 return context;
-            } );
+            };
+    claudeHost.check =
+            [this]( const CLAUDE_TASK& aTask )
+            {
+                return checkClaudeTask( aTask );
+            };
+    claudeHost.glow =
+            [this]( const wxString& aButton )
+            {
+                glowButton( aButton );
+            };
+
+    m_claudeChat = new CLAUDE_CHAT_PANEL( this, claudeHost );
 
     m_propertiesPanel->SetSplitterProportion( eeconfig()->m_AuiPanels.properties_splitter );
 
@@ -308,12 +323,12 @@ SCH_EDIT_FRAME::SCH_EDIT_FRAME( KIWAY* aKiway, wxWindow* aParent ) :
                       .TopDockable( false )
                       .BottomDockable( false )
                       .CloseButton( true )
-                      .MinSize( FromDIP( wxSize( 300, 220 ) ) )
+                      .MinSize( FromDIP( wxSize( 300, 380 ) ) )
                       .BestSize( FromDIP( wxSize( 320, 400 ) ) )
                       .FloatingSize( FromDIP( wxSize( 360, 520 ) ) );
 
     // Most of the height of the column.  The other panels have 100000 each.
-    claudePane.dock_proportion = 400000;
+    claudePane.dock_proportion = 900000;
     m_auimgr.AddPane( m_claudeChat, claudePane );
 
     m_auimgr.AddPane( createHighlightedNetNavigator(), defaultNetNavigatorPaneInfo() );
@@ -1393,6 +1408,11 @@ void SCH_EDIT_FRAME::OnModify()
 
     if( m_isClosing )
         return;
+
+    m_ercErrors.reset();
+
+    if( m_claudeChat )
+        m_claudeChat->DocumentChanged();
 
     if( GetCanvas() )
         GetCanvas()->Refresh();
@@ -3023,6 +3043,61 @@ void SCH_EDIT_FRAME::ToggleLibraryTree()
         }
 
         m_auimgr.Update();
+    }
+}
+
+
+CLAUDE_CHECK_RESULT SCH_EDIT_FRAME::checkClaudeTask( const CLAUDE_TASK& aTask )
+{
+    using KIND = CLAUDE_CHECK_RESULT::KIND;
+
+    if( aTask.check == CLAUDE_TASK::CHECK::WINDOW )
+        return { KIND::PASSED, wxEmptyString };
+
+    if( aTask.check != CLAUDE_TASK::CHECK::ERC )
+        return CheckClaudeTask( Schematic(), aTask, m_claudeChat->Plan() );
+
+    if( !m_ercErrors )
+        return { KIND::NOT_YET, _( "Press the glowing button and run the rules check." ) };
+
+    if( *m_ercErrors > 0 )
+    {
+        return { KIND::WRONG, wxString::Format( _( "The rules check found %d errors. Correct them, "
+                                                   "then run it again." ),
+                                                *m_ercErrors ) };
+    }
+
+    return { KIND::PASSED, wxEmptyString };
+}
+
+
+void SCH_EDIT_FRAME::ErcFinished( int aErrorCount )
+{
+    m_ercErrors = aErrorCount;
+    m_claudeChat->ErcFinished();
+}
+
+
+void SCH_EDIT_FRAME::glowButton( const wxString& aButton )
+{
+    static const std::map<wxString, const TOOL_ACTION*> actions = {
+        { wxS( "place_symbol" ), &SCH_ACTIONS::placeSymbol },
+        { wxS( "place_power" ), &SCH_ACTIONS::placePower },
+        { wxS( "draw_wire" ), &SCH_ACTIONS::drawWire },
+        { wxS( "place_label" ), &SCH_ACTIONS::placeLabel },
+        { wxS( "no_connect" ), &SCH_ACTIONS::placeNoConnect },
+        { wxS( "annotate" ), &SCH_ACTIONS::annotate },
+        { wxS( "erc" ), &SCH_ACTIONS::runERC },
+        { wxS( "save" ), &ACTIONS::save }
+    };
+
+    auto               it = actions.find( aButton );
+    const TOOL_ACTION* action = it == actions.end() ? nullptr : it->second;
+
+    for( ACTION_TOOLBAR* toolbar : { m_tbTopMain, m_tbRight, m_tbLeft } )
+    {
+        if( toolbar )
+            toolbar->SetGlow( action );
     }
 }
 

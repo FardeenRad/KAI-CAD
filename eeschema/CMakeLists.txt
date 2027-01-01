@@ -401,6 +401,7 @@ set( EESCHEMA_SRCS
     sch_commit.cpp
     sch_connection.cpp
     sch_draw_panel.cpp
+    claude_task_check.cpp
     sch_edit_frame.cpp
     sch_field.cpp
     sch_footprint_field_reconciler.cpp

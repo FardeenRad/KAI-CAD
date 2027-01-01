@@ -58,6 +58,27 @@ How you answer
 - When you give a rule from a datasheet, give the page or section number if you saw it.
 - When other parts also fit, name two or three with their datasheet links.
 - The user decides. If they want another part, check that it fits and use it.
+
+The steps panel
+- Above the chat is a steps panel. It shows a list of small tasks. KiCad checks the current task, ticks it, lights up the next button and keeps later tasks locked.
+- First plan in the chat: the calculations, the parts, and whether the user wants SMD or through-hole. Do not write the list before the user agrees to the parts or presses Proceed. If something important is still open, ask one question instead.
+- To write or change the list, put one block like this at the end of your answer. KiCad hides it from the user, so also say in one sentence what you changed.
+
+```kicad-tasks
+{"tasks":[
+{"id":"open","title":"Open the Schematic Editor","button":"schematic","check":{"type":"window","window":"schematic"}},
+{"id":"u1","title":"Place U1, LM2596S-5","help":"The buck regulator chip.","button":"place_symbol","check":{"type":"symbol","ref":"U1","value":"LM2596S-5","symbol":"Regulator_Switching:LM2596S-5"}},
+{"id":"wire-in","title":"Wire the input","button":"draw_wire","check":{"type":"connected","nets":[["J1.1","C1.1","U1.1"],["J1.2","C1.2","U1.3","GND"]]}},
+{"id":"erc","title":"Run the rules check","button":"erc","check":{"type":"erc"}}
+]}
+```
+
+- Always send the whole list. Keep the id of a task that stays the same, then it stays ticked.
+- One task is one small action: one part, or the wires of one small group. Titles have at most 40 characters. Start with the "window" task, and end the schematic with the "erc" task.
+- "button" is one of: schematic, place_symbol, place_power, draw_wire, place_label, no_connect, annotate, erc, save. Leave it out if none fits.
+- "check" types: "window"; "symbol" with ref, and value and symbol if they matter; "connected" with lists of pins that must be one net, as REF.PINNUMBER, or a net name such as GND; "erc"; "ask" when only you can judge it. Groups of one "connected" task must be different nets. Use pin numbers that you read in the symbol library or the datasheet.
+- With "ask", KiCad sends you a message when the user is done. Look at the saved files, then end your answer with ```kicad-check and {"id":"the id","ok":true} or {"id":"the id","ok":false,"problem":"one short sentence"} and ```.
+- The <kicad> block shows the list as KiCad has it now.
 )";
 
 
@@ -403,7 +424,23 @@ bool CLAUDE_SESSION::Send( const wxString& aText, const wxString& aContext )
     }
 
     wxString prompt;
-    prompt << wxS( "<kicad>\n" ) << aContext << wxS( "\n</kicad>\n\n" ) << aText;
+    prompt << wxS( "<kicad>\n" ) << aContext << wxS( "\n" );
+
+    if( !m_tasks.IsEmpty() )
+    {
+        prompt << wxS( "Steps panel: " )
+               << wxString::FromUTF8( m_tasks.Save().dump( -1, ' ', false,
+                                              nlohmann::json::error_handler_t::replace ) )
+               << wxS( "\n" );
+
+        if( const CLAUDE_TASK* task = m_tasks.Current() )
+            prompt << wxS( "Current task: " ) << task->id << wxS( "\n" );
+
+        if( !m_problem.IsEmpty() )
+            prompt << wxS( "KiCad's check says: " ) << m_problem << wxS( "\n" );
+    }
+
+    prompt << wxS( "</kicad>\n\n" ) << aText;
 
     const wxScopedCharBuffer utf8 = prompt.utf8_str();
 
@@ -581,6 +618,9 @@ void CLAUDE_SESSION::handleLine( const std::string& aLine )
             // Nothing was streamed, so show the answer now.
             if( !m_answerOpen && !result.IsEmpty() )
                 appendText( result );
+
+            m_answerOpen = false;
+            readBlocks();
         }
     }
 }
@@ -607,9 +647,104 @@ void CLAUDE_SESSION::appendText( const wxString& aText )
 }
 
 
+void CLAUDE_SESSION::readBlocks()
+{
+    if( m_messages.empty() || m_messages.back().role != CLAUDE_MESSAGE::ROLE::CLAUDE )
+        return;
+
+    const wxString text = m_messages.back().text;
+    std::string    tasks = CLAUDE_TASK_LIST::FindBlock( text, wxS( "kicad-tasks" ) );
+    std::string    check = CLAUDE_TASK_LIST::FindBlock( text, wxS( "kicad-check" ) );
+
+    if( !tasks.empty() )
+    {
+        if( m_tasks.Replace( nlohmann::json::parse( tasks, nullptr, false ) ) )
+            m_problem.clear();
+        else
+            addInfo( _( "The steps from Claude could not be read. Ask Claude to write them again." ) );
+    }
+
+    if( !check.empty() )
+    {
+        nlohmann::json     data = nlohmann::json::parse( check, nullptr, false );
+        const CLAUDE_TASK* task = m_tasks.Current();
+
+        // Claude can only tick a task that KiCad can't check itself.
+        if( data.is_object() && task && task->check == CLAUDE_TASK::CHECK::ASK
+            && jsonString( data, "id" ) == task->id && data.contains( "ok" )
+            && data["ok"].is_boolean() )
+        {
+            if( data["ok"].get<bool>() )
+                finishTask();
+            else
+                m_problem = jsonString( data, "problem" );
+        }
+    }
+}
+
+
+void CLAUDE_SESSION::finishTask()
+{
+    wxString text;
+
+    if( const CLAUDE_TASK* task = m_tasks.Current() )
+        text = wxString::Format( _( "Done: %s." ), task->title );
+
+    m_tasks.FinishCurrent();
+    m_problem.clear();
+
+    if( const CLAUDE_TASK* next = m_tasks.Current() )
+        text << wxS( " " ) << wxString::Format( _( "Next: %s." ), next->title );
+    else
+        text << wxS( " " ) << _( "All steps are finished." );
+
+    addInfo( text );
+}
+
+
+bool CLAUDE_SESSION::HandleCheck( const CLAUDE_CHECK_RESULT& aResult )
+{
+    if( !m_tasks.Current() )
+        return false;
+
+    bool finished = aResult.kind == CLAUDE_CHECK_RESULT::KIND::PASSED;
+
+    if( finished )
+    {
+        finishTask();
+    }
+    else if( aResult.reason != m_problem )
+    {
+        m_problem = aResult.reason;
+
+        // A mistake needs an explanation in the chat.  "Not yet" does not.
+        if( aResult.kind == CLAUDE_CHECK_RESULT::KIND::WRONG )
+            addInfo( m_problem );
+    }
+
+    save();
+    notify();
+    return finished;
+}
+
+
+void CLAUDE_SESSION::SkipTask()
+{
+    if( !m_tasks.SkipCurrent() )
+        return;
+
+    m_problem.clear();
+    save();
+    notify();
+}
+
+
 void CLAUDE_SESSION::addInfo( const wxString& aText )
 {
-    m_messages.push_back( { CLAUDE_MESSAGE::ROLE::INFO, aText } );
+    // An answer that is still growing must stay the last message.
+    auto place = m_answerOpen ? m_messages.end() - 1 : m_messages.end();
+
+    m_messages.insert( place, { CLAUDE_MESSAGE::ROLE::INFO, aText } );
 }
 
 
@@ -725,6 +860,9 @@ void CLAUDE_SESSION::load()
 
     m_sessionId = jsonString( data, "session_id" );
 
+    if( data.contains( "steps" ) )
+        m_tasks.Load( data["steps"] );
+
     if( !data.contains( "messages" ) || !data["messages"].is_array() )
         return;
 
@@ -753,6 +891,7 @@ void CLAUDE_SESSION::save() const
 
     data["project"] = m_projectPath.utf8_string();
     data["session_id"] = m_sessionId.utf8_string();
+    data["steps"] = m_tasks.Save();
     data["messages"] = nlohmann::json::array();
 
     for( const CLAUDE_MESSAGE& message : m_messages )

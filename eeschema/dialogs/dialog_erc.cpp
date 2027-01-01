@@ -585,6 +585,10 @@ void DIALOG_ERC::OnRunERCClick( wxCommandEvent& event )
     m_ercRun = true;
     redrawDrawPanel();
     updateDisplayedCounts();
+
+    if( !m_cancelled )
+        m_parent->ErcFinished( m_markerProvider->GetCount( RPT_SEVERITY_ERROR ) );
+
     // set float level again, it can be lost due to window events during test run
     KIPLATFORM::UI::SetFloatLevel( this );
 }

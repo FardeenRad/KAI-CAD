@@ -250,7 +250,9 @@ KICAD_MANAGER_FRAME::KICAD_MANAGER_FRAME( wxWindow* parent, const wxString& titl
     if( m_showHistoryPanel )
         m_auimgr.GetPane( m_historyPane ).Show();
 
-    m_claudeChat = new CLAUDE_CHAT_PANEL( this,
+    CLAUDE_HOST claudeHost;
+    claudeHost.window = wxS( "project" );
+    claudeHost.context =
             [this]()
             {
                 if( Prj().IsNullProject() )
@@ -258,15 +260,36 @@ KICAD_MANAGER_FRAME::KICAD_MANAGER_FRAME( wxWindow* parent, const wxString& titl
 
                 return wxString::Format( wxS( "Window: KiCad project window\nProject file: %s" ),
                                          Prj().GetProjectFullName() );
-            } );
+            };
+    claudeHost.check =
+            []( const CLAUDE_TASK& aTask ) -> CLAUDE_CHECK_RESULT
+            {
+                if( aTask.check == CLAUDE_TASK::CHECK::WINDOW )
+                    return { CLAUDE_CHECK_RESULT::KIND::NOT_YET, _( "Press the glowing button." ) };
+
+                return { CLAUDE_CHECK_RESULT::KIND::OTHER_WINDOW,
+                         _( "Do this step in the Schematic Editor." ) };
+            };
+    claudeHost.glow =
+            [this]( const wxString& aButton )
+            {
+                // All other buttons are in the Schematic Editor.
+                if( m_launcher )
+                    m_launcher->SetGlow( aButton.IsEmpty() ? nullptr : &KICAD_MANAGER_ACTIONS::editSchematic );
+            };
+
+    m_claudeChat = new CLAUDE_CHAT_PANEL( this, claudeHost );
 
     m_auimgr.AddPane( m_claudeChat,
                       EDA_PANE().Palette().Name( CLAUDE_CHAT_PANEL::PaneName() ).Left().Layer( 1 )
                                 .Position( 2 ).Caption( _( "Claude" ) ).PaneBorder( false )
-                                .MinSize( FromDIP( wxSize( 300, 220 ) ) )
-                                .BestSize( FromDIP( wxSize( 320, 360 ) ) )
+                                .MinSize( FromDIP( wxSize( 300, 380 ) ) )
+                                .BestSize( FromDIP( wxSize( 320, 480 ) ) )
                                 .Floatable( false ).Movable( false ).CloseButton( true )
                                 .Show( m_showClaudeChat ) );
+
+    // Twice the height of the files above it.
+    m_auimgr.GetPane( m_claudeChat ).dock_proportion = 200000;
 
     wxSize client_size = GetClientSize();
     m_notebook = new wxAuiNotebook( this, wxID_ANY, wxPoint( client_size.x, client_size.y ),

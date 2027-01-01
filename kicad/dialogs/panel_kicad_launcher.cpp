@@ -175,7 +175,20 @@ void PANEL_KICAD_LAUNCHER::CreateLaunchers()
 
     m_frame->SetPcmButton( bb );
 
+    SetGlow( m_glowAction );
     Layout();
+}
+
+
+void PANEL_KICAD_LAUNCHER::SetGlow( const TOOL_ACTION* aAction )
+{
+    m_glowAction = aAction;
+
+    for( wxWindow* window : m_scrolledWindow->GetChildren() )
+    {
+        if( BITMAP_BUTTON* button = dynamic_cast<BITMAP_BUTTON*>( window ) )
+            button->SetGlow( aAction && button->GetClientData() == aAction );
+    }
 }
 
 

@@ -217,6 +217,9 @@ set( KICOMMON_SRCS
     grid_tricks.cpp
     claude/claude_chat_panel.cpp
     claude/claude_session.cpp
+    claude/claude_steps_panel.cpp
+    claude/claude_tasks.cpp
+    widgets/soft_glow.cpp
 
     widgets/aui_json_serializer.cpp
     widgets/bitmap_button.cpp

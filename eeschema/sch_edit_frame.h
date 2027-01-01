@@ -28,6 +28,7 @@
 #define  SCH_EDIT_FRAME_H
 
 #include <stddef.h>
+#include <optional>
 #include <vector>
 #include <wx/cmndata.h>
 #include <wx/event.h>
@@ -60,6 +61,8 @@ class SCHEMATIC;
 class SCH_COMMIT;
 class SCH_DESIGN_BLOCK_PANE;
 class CLAUDE_CHAT_PANEL;
+struct CLAUDE_CHECK_RESULT;
+struct CLAUDE_TASK;
 class PANEL_REMOTE_SYMBOL;
 class DIALOG_BOOK_REPORTER;
 class DIALOG_ERC;
@@ -853,6 +856,11 @@ public:
 
     void ToggleClaudeChat();
 
+    CLAUDE_CHAT_PANEL* GetClaudeChat() const { return m_claudeChat; }
+
+    /// The user ran the electrical rules check.
+    void ErcFinished( int aErrorCount );
+
 
     DIALOG_BOOK_REPORTER* GetSymbolDiffDialog();
 
@@ -1050,6 +1058,8 @@ private:
     void OnCrossProbeFlashTimer( wxTimerEvent& aEvent );
 
 private:
+    CLAUDE_CHECK_RESULT checkClaudeTask( const CLAUDE_TASK& aTask );
+    void                glowButton( const wxString& aButton );
     // The schematic editor control class should be able to access some internal
     // functions of the editor frame.
     friend class SCH_EDITOR_CONTROL;
@@ -1102,6 +1112,7 @@ private:
     SCH_DESIGN_BLOCK_PANE*      m_designBlocksPane;
     PANEL_REMOTE_SYMBOL*        m_remoteSymbolPane;
     CLAUDE_CHAT_PANEL*          m_claudeChat;
+    std::optional<int>          m_ercErrors;     ///< Empty if the schematic changed after the check
 
     wxChoice*                   m_currentVariantCtrl;
 

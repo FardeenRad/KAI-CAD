@@ -20,6 +20,7 @@
 #include <claude/claude_chat_panel.h>
 
 #include <claude/claude_session.h>
+#include <claude/claude_steps_panel.h>
 #include <markdown2html_safe.h>
 #include <string_utils.h>
 #include <widgets/html_window.h>
@@ -28,6 +29,7 @@
 #include <wx/intl.h>
 #include <wx/settings.h>
 #include <wx/sizer.h>
+#include <wx/splitter.h>
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
 #include <wx/utils.h>
@@ -35,32 +37,39 @@
 static const wxString INSTALL_URL = wxS( "https://code.claude.com/docs/en/setup" );
 
 
-CLAUDE_CHAT_PANEL::CLAUDE_CHAT_PANEL( wxWindow* aParent, std::function<wxString()> aContext ) :
+CLAUDE_CHAT_PANEL::CLAUDE_CHAT_PANEL( wxWindow* aParent, CLAUDE_HOST aHost ) :
         wxPanel( aParent ),
-        m_context( std::move( aContext ) )
+        m_host( std::move( aHost ) )
 {
+    wxSplitterWindow* splitter = new wxSplitterWindow( this, wxID_ANY, wxDefaultPosition,
+                                                       wxDefaultSize,
+                                                       wxSP_LIVE_UPDATE | wxSP_NOBORDER );
+    wxPanel*          chat = new wxPanel( splitter );
+
+    m_steps = new CLAUDE_STEPS_PANEL( splitter, m_host );
+
     wxBoxSizer* mainSizer = new wxBoxSizer( wxVERTICAL );
     wxBoxSizer* topSizer = new wxBoxSizer( wxHORIZONTAL );
     wxBoxSizer* inputSizer = new wxBoxSizer( wxHORIZONTAL );
     const int   gap = FromDIP( 4 );
 
-    m_status = new wxStaticText( this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize,
+    m_status = new wxStaticText( chat, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize,
                                  wxST_ELLIPSIZE_END );
-    m_signIn = new wxButton( this, wxID_ANY, _( "Sign in" ) );
-    m_newChat = new wxButton( this, wxID_ANY, _( "New chat" ) );
+    m_signIn = new wxButton( chat, wxID_ANY, _( "Sign in" ) );
+    m_newChat = new wxButton( chat, wxID_ANY, _( "New chat" ) );
 
     topSizer->Add( m_status, 1, wxALIGN_CENTER_VERTICAL | wxLEFT, gap );
     topSizer->Add( m_signIn, 0, wxLEFT, gap );
     topSizer->Add( m_newChat, 0, wxLEFT, gap );
 
-    m_page = new HTML_WINDOW( this, wxID_ANY, wxDefaultPosition, wxDefaultSize,
+    m_page = new HTML_WINDOW( chat, wxID_ANY, wxDefaultPosition, wxDefaultSize,
                               wxHW_SCROLLBAR_AUTO );
     m_page->SetBorders( gap );
 
-    m_input = new wxTextCtrl( this, wxID_ANY, wxEmptyString, wxDefaultPosition,
+    m_input = new wxTextCtrl( chat, wxID_ANY, wxEmptyString, wxDefaultPosition,
                               FromDIP( wxSize( -1, 56 ) ), wxTE_MULTILINE );
     m_input->SetHint( _( "Ask Claude..." ) );
-    m_send = new wxButton( this, wxID_ANY, _( "Send" ), wxDefaultPosition,
+    m_send = new wxButton( chat, wxID_ANY, _( "Send" ), wxDefaultPosition,
                            FromDIP( wxSize( 60, -1 ) ) );
 
     inputSizer->Add( m_input, 1, wxEXPAND );
@@ -69,7 +78,22 @@ CLAUDE_CHAT_PANEL::CLAUDE_CHAT_PANEL( wxWindow* aParent, std::function<wxString(
     mainSizer->Add( topSizer, 0, wxEXPAND | wxALL, gap );
     mainSizer->Add( m_page, 1, wxEXPAND );
     mainSizer->Add( inputSizer, 0, wxEXPAND | wxALL, gap );
-    SetSizer( mainSizer );
+    chat->SetSizer( mainSizer );
+
+    splitter->SetMinimumPaneSize( FromDIP( 110 ) );
+    splitter->SetSashGravity( 0.4 );
+    splitter->SplitHorizontally( m_steps, chat, FromDIP( 150 ) );
+
+    wxBoxSizer* outerSizer = new wxBoxSizer( wxVERTICAL );
+    outerSizer->Add( splitter, 1, wxEXPAND );
+    SetSizer( outerSizer );
+
+    // Wait until the change is complete, and check only once for many changes.
+    m_changeTimer.Bind( wxEVT_TIMER,
+                        [this]( wxTimerEvent& )
+                        {
+                            m_steps->DocumentChanged();
+                        } );
 
     m_signIn->Bind( wxEVT_BUTTON,
                     [this]( wxCommandEvent& )
@@ -126,12 +150,42 @@ void CLAUDE_CHAT_PANEL::SetProject( const wxString& aProjectPath )
         m_session->RemoveListener( this );
 
     m_session = session;
+    m_steps->SetSession( session );
     m_session->AddListener( this,
                             [this]()
                             {
                                 refresh();
                             } );
     refresh();
+}
+
+
+void CLAUDE_CHAT_PANEL::DocumentSaved()
+{
+    m_changeTimer.Stop();
+    m_steps->DocumentSaved();
+}
+
+
+const CLAUDE_TASK_LIST& CLAUDE_CHAT_PANEL::Plan() const
+{
+    return m_session->Tasks();
+}
+
+
+void CLAUDE_CHAT_PANEL::ErcFinished()
+{
+    const CLAUDE_TASK* task = m_session->Tasks().Current();
+
+    if( task && task->check == CLAUDE_TASK::CHECK::ERC )
+        DocumentSaved();
+}
+
+
+void CLAUDE_CHAT_PANEL::DocumentChanged()
+{
+    if( m_session->Tasks().Current() )
+        m_changeTimer.StartOnce( 250 );
 }
 
 
@@ -149,7 +203,7 @@ void CLAUDE_CHAT_PANEL::onInputKey( wxKeyEvent& aEvent )
 void CLAUDE_CHAT_PANEL::onSend()
 {
     // Keep the text when it cannot be sent, so that the user does not have to type it again.
-    if( m_session->Send( m_input->GetValue(), m_context ? m_context() : wxString() ) )
+    if( m_session->Send( m_input->GetValue(), m_host.context ? m_host.context() : wxString() ) )
         m_input->Clear();
 
     m_input->SetFocus();
@@ -204,7 +258,8 @@ void CLAUDE_CHAT_PANEL::refresh()
     m_newChat->Enable( !m_session->Messages().empty() );
     m_send->SetLabel( m_session->IsBusy() ? _( "Stop" ) : _( "Send" ) );
     m_send->Enable( !needsAccount );
-    Layout();
+    m_status->GetParent()->Layout();
+    m_steps->Update();
 
     wxString page = buildPage();
 
@@ -302,7 +357,7 @@ wxString CLAUDE_CHAT_PANEL::buildPage() const
         case CLAUDE_MESSAGE::ROLE::CLAUDE:
         {
             wxString body;
-            ConvertUntrustedMarkdown2Html( message.text, body );
+            ConvertUntrustedMarkdown2Html( CLAUDE_TASK_LIST::RemoveBlocks( message.text ), body );
             body.Replace( wxS( "<table>" ),
                           wxS( "<table border=\"1\" cellspacing=\"0\" cellpadding=\"3\">" ) );
             html += bubble( claudeColour, body, false );

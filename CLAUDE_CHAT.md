@@ -10,6 +10,18 @@ This is KiCad 10.0.9 with a chat box for Claude in the project window and in the
 
 Show or hide the chat with **View > Panels > Claude**.
 
+## The steps panel
+
+1. Plan in the chat: what you want to build, the calculations and the parts.
+2. Press **Proceed**. Claude writes a list of small steps.
+3. Press the glowing button, do the step, then press **Ctrl+S** or **Proceed**.
+4. KiCad checks the step. If it is correct, it is ticked and the next button glows. If not, the panel
+   says what is wrong, and the next steps stay locked.
+5. **Skip** leaves a step for later. Skipped steps come back before the plan is finished.
+
+KiCad checks parts, connections and the rules check by itself, without using Claude. Claude is only
+asked about steps that need judgement.
+
 ## What Claude can do now
 
 Claude can read the files of the open project and search the web. It has no tool that changes a
@@ -27,6 +39,9 @@ reuse the compile cache. If a build stops at the time limit, run it again and it
 |---|---|
 | Conversation and connection to Claude Code | `common/claude/claude_session.cpp` |
 | Chat box | `common/claude/claude_chat_panel.cpp` |
+| Steps panel and its list | `common/claude/claude_steps_panel.cpp`, `common/claude/claude_tasks.cpp` |
+| Check of a step in the schematic | `eeschema/claude_task_check.cpp` |
+| Glowing buttons | `common/widgets/soft_glow.cpp` |
 | Project window | `kicad/kicad_manager_frame.cpp` |
 | Schematic Editor | `eeschema/sch_edit_frame.cpp` |
 | Windows build | `.github/workflows/windows.yml`, `tools/claude/` |

@@ -30,6 +30,10 @@
 #include <wx/panel.h>
 #include <wx/colour.h>
 
+#include <memory>
+
+class SOFT_GLOW;
+
 
 /**
  * A bitmap button widget that behaves like an AUI toolbar item's button when it is drawn.
@@ -124,6 +128,9 @@ public:
     void SetIsToolbarButton( bool aIsToolbar = true ) { m_isToolbarButton = aIsToolbar; }
     bool IsToolbarButton() const { return m_isToolbarButton; }
 
+    /// Put a soft light around the button, to show the user what to press next.
+    void SetGlow( bool aGlow );
+
 protected:
     void setupEvents();
 
@@ -175,6 +182,8 @@ private:
 
     /// Draw bitmap centered in the control.
     bool      m_centerBitmap;
+
+    std::unique_ptr<SOFT_GLOW> m_glow;
 };
 
 #endif /*BITMAP_BUTTON_H_*/

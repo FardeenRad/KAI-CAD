@@ -22,6 +22,7 @@
 
 #include "panel_kicad_launcher_base.h"
 
+class TOOL_ACTION;
 class TOOL_MANAGER;
 class KICAD_MANAGER_FRAME;
 
@@ -34,11 +35,15 @@ public:
 
     void CreateLaunchers();
 
+    /// Light up the button of this action, and no other.  Use nullptr for none.
+    void SetGlow( const TOOL_ACTION* aAction );
+
 private:
     void onThemeChanged( wxSysColourChangedEvent& aEvent );
     void onLauncherButtonClick( wxCommandEvent& aEvent );
 
     KICAD_MANAGER_FRAME* m_frame;
+    const TOOL_ACTION*   m_glowAction = nullptr;
 };
 
 

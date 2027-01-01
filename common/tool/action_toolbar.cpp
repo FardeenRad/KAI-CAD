@@ -43,6 +43,7 @@
 #include <tool/ui/toolbar_configuration.h>
 #include <tool/ui/toolbar_context_menu_registry.h>
 #include <widgets/bitmap_button.h>
+#include <widgets/soft_glow.h>
 #include <widgets/wx_aui_art_providers.h>
 
 #include <wx/log.h>
@@ -213,9 +214,19 @@ ACTION_TOOLBAR::ACTION_TOOLBAR( EDA_BASE_FRAME* parent, wxWindowID id, const wxP
         m_paletteTimer( nullptr ),
         m_auiManager( nullptr ),
         m_toolManager( parent->GetToolManager() ),
-        m_palette( nullptr )
+        m_palette( nullptr ),
+        m_glowAction( nullptr )
 {
     m_paletteTimer = new wxTimer( this );
+
+    m_glow = std::make_unique<SOFT_GLOW>(
+            [this]()
+            {
+                int id = glowItemId();
+
+                if( id != wxID_NONE )
+                    RefreshRect( GetToolRect( id ), false );
+            } );
 
     SetArtProvider( new WX_AUI_TOOLBAR_ART );
 
@@ -1104,8 +1115,47 @@ void ACTION_TOOLBAR::popupPalette( wxAuiToolBarItem* aItem )
 }
 
 
+int ACTION_TOOLBAR::glowItemId() const
+{
+    if( !m_glowAction )
+        return wxID_NONE;
+
+    for( const auto& [id, group] : m_actionGroups )
+    {
+        for( const TOOL_ACTION* action : group->GetActions() )
+        {
+            if( action->GetId() == m_glowAction->GetId() )
+                return id;
+        }
+    }
+
+    auto it = m_toolActions.find( m_glowAction->GetUIId() );
+    return it == m_toolActions.end() ? wxID_NONE : it->first;
+}
+
+
+bool ACTION_TOOLBAR::SetGlow( const TOOL_ACTION* aAction )
+{
+    m_glow->Show( false );
+    m_glowAction = aAction;
+
+    int id = glowItemId();
+
+    // Show the right button of a group, so that one click is enough.
+    if( id != wxID_NONE && m_actionGroups.count( id ) )
+        SelectAction( *aAction );
+
+    // Without the button now, it can still be added later by the toolbar settings.
+    m_glow->Show( aAction != nullptr );
+    return id != wxID_NONE;
+}
+
+
 void ACTION_TOOLBAR::OnCustomRender(wxDC& aDc, const wxAuiToolBarItem& aItem, const wxRect& aRect )
 {
+    if( m_glow->IsShown() && aItem.GetId() == glowItemId() )
+        m_glow->Draw( aDc, this, aRect );
+
     auto it = m_actionGroups.find( aItem.GetId() );
 
     if( it == m_actionGroups.end() )
