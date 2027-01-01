@@ -1,0 +1,31 @@
+##########################################################################
+# Build KiCad on macOS and save the results
+##########################################################################
+macos_build:
+  stage: build
+  tags:
+    - kicad-macos
+  interruptible: false
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
+    - if: $CI_PROJECT_ROOT_NAMESPACE == "kicad"
+  script:
+    - mkdir -p build/macos
+    - cd build/macos
+    # kicad-mac-builder master no longer builds Python or wxPython, so 10.0 keeps its own
+    # Python 3.9 / wxPython / wx 3.2.4 stack and toolchain outside the builder tree
+    - cmake
+      -G Ninja
+      -DCMAKE_TOOLCHAIN_FILE=/Users/$USER/kicad-10-deps/kicad-10.cmake
+      ../../
+    - cmake --build . 2>&1 | tee compilation_log.txt
+    - cd ../../
+  artifacts:
+    # Only save the artifacts that are needed for running the tests in the next stage
+    # and the compilation log. The entire build directory is too large to save as an
+    # artifact.
+    expire_in: 2 hrs
+    when: always
+    paths:
+      - build/macos/compilation_log.txt
