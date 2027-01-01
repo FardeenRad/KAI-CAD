@@ -124,18 +124,27 @@ jobs:
       - name: Make the program folder
         run: tools/claude/package_windows.sh build "$PWD/out"
 
-      - name: Check that it starts
-        shell: pwsh
-        run: tools/claude/check_windows.ps1 -Folder "$PWD\out\KiCad-Claude" -Picture "$PWD\start.png"
-
       - name: Zip
         run: cd out && zip -q -r -9 ../KiCad-Claude-windows.zip KiCad-Claude && ls -lh ..
+
+      - name: Check that it starts
+        shell: pwsh
+        run: tools/claude/check_windows.ps1 -Folder "$PWD\out\KiCad-Claude" -Demo "$PWD\demos\ecc83\ecc83-pp" -Pictures "$PWD\check"
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: KiCad-Claude-windows-unchecked
+          path: KiCad-Claude-windows.zip
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 7
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: start-picture
-          path: start.png
+          name: check-pictures
+          path: check
           if-no-files-found: ignore
           retention-days: 7
 
