@@ -110,6 +110,9 @@ public:
     /// @return false if the current task can't be skipped (again).
     bool SkipCurrent();
 
+    /// Open a finished task again, because its result is gone.
+    void Reopen( const wxString& aId );
+
     /**
      * Take over a list that Claude wrote.  Finished and skipped tasks that are in both lists keep
      * their state.

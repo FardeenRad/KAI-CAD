@@ -193,6 +193,16 @@ void CLAUDE_TASK_LIST::FinishCurrent()
 }
 
 
+void CLAUDE_TASK_LIST::Reopen( const wxString& aId )
+{
+    for( CLAUDE_TASK& task : m_tasks )
+    {
+        if( task.id == aId && task.state == CLAUDE_TASK::STATE::DONE )
+            task.state = CLAUDE_TASK::STATE::TODO;
+    }
+}
+
+
 bool CLAUDE_TASK_LIST::SkipCurrent()
 {
     int index = currentIndex();

@@ -108,6 +108,29 @@ void CLAUDE_STEPS_PANEL::checkTasks()
 
         finishedOne = true;
     }
+
+    if( !m_host.check )
+        return;
+
+    // A part or a wire of an earlier step can be gone by now.
+    for( const CLAUDE_TASK& task : m_session->Tasks().Tasks() )
+    {
+        if( task.state != CLAUDE_TASK::STATE::DONE
+            || ( task.check != CLAUDE_TASK::CHECK::SYMBOL
+                 && task.check != CLAUDE_TASK::CHECK::CONNECTED ) )
+        {
+            continue;
+        }
+
+        CLAUDE_CHECK_RESULT result = m_host.check( task );
+
+        if( result.kind == CLAUDE_CHECK_RESULT::KIND::NOT_YET
+            || result.kind == CLAUDE_CHECK_RESULT::KIND::WRONG )
+        {
+            m_session->ReopenTask( wxString( task.id ), result.reason );
+            break;
+        }
+    }
 }
 
 
@@ -115,9 +138,7 @@ void CLAUDE_STEPS_PANEL::DocumentSaved()
 {
     m_readyTask.clear();
 
-    if( m_session->Tasks().Current() )
-        checkTasks();
-
+    checkTasks();
     Update();
 }
 

@@ -728,6 +728,24 @@ bool CLAUDE_SESSION::HandleCheck( const CLAUDE_CHECK_RESULT& aResult )
 }
 
 
+void CLAUDE_SESSION::ReopenTask( const wxString& aId, const wxString& aReason )
+{
+    for( const CLAUDE_TASK& task : m_tasks.Tasks() )
+    {
+        if( task.id == aId )
+        {
+            addInfo( wxString::Format( _( "Open again: %s. %s" ), task.title, aReason ) );
+            break;
+        }
+    }
+
+    m_tasks.Reopen( aId );
+    m_problem = aReason;
+    save();
+    notify();
+}
+
+
 void CLAUDE_SESSION::SkipTask()
 {
     if( !m_tasks.SkipCurrent() )

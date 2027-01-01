@@ -118,6 +118,9 @@ public:
 
     void SkipTask();
 
+    /// A finished task is not correct any more.
+    void ReopenTask( const wxString& aId, const wxString& aReason );
+
     void AddListener( void* aOwner, std::function<void()> aOnChange );
     void RemoveListener( void* aOwner );
 
