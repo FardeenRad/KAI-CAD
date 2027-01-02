@@ -1,0 +1,42 @@
+# Starts a published Windows build and adds pictures of it to the release.
+name: Check a Windows build
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to check, for example build-4
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/claude
+            demos/ecc83
+
+      - name: Get the build
+        run: |
+          gh release download $env:TAG --pattern KiCad-Claude-windows.zip
+          if( $LASTEXITCODE -ne 0 ) { throw "No such build" }
+          7z x KiCad-Claude-windows.zip -oout | Select-Object -Last 5
+
+      - name: Check that it starts
+        run: tools/claude/check_windows.ps1 -Folder "$PWD\out\KiCad-Claude" -Demo "$PWD\demos\ecc83\ecc83-pp" -Pictures "$PWD\check"
+
+      - name: Add the pictures to the release
+        if: always()
+        run: gh release upload $env:TAG (Get-Item check\*.png) --clobber
