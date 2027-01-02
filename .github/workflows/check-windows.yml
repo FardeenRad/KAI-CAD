@@ -34,8 +34,8 @@ jobs:
           if( $LASTEXITCODE -ne 0 ) { throw "No such build" }
           7z x KiCad-Claude-windows.zip -oout | Select-Object -Last 5
 
-      - name: Check that it starts
-        run: tools/claude/check_windows.ps1 -Folder "$PWD\out\KiCad-Claude" -Demo "$PWD\demos\ecc83\ecc83-pp" -Pictures "$PWD\check"
+      - name: Show the chat
+        run: tools/claude/show_windows.ps1 -Folder "$PWD\out\KiCad-Claude" -Demo "$PWD\demos\ecc83" -Pictures "$PWD\check"
 
       - name: Add the pictures to the release
         if: always()
