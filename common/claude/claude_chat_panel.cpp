@@ -39,14 +39,16 @@ static const wxString INSTALL_URL = wxS( "https://code.claude.com/docs/en/setup"
 
 CLAUDE_CHAT_PANEL::CLAUDE_CHAT_PANEL( wxWindow* aParent, CLAUDE_HOST aHost ) :
         wxPanel( aParent ),
-        m_host( std::move( aHost ) )
+        m_host( std::move( aHost ) ),
+        m_sashMoved( false ),
+        m_scrollToEnd( false )
 {
-    wxSplitterWindow* splitter = new wxSplitterWindow( this, wxID_ANY, wxDefaultPosition,
-                                                       wxDefaultSize,
-                                                       wxSP_LIVE_UPDATE | wxSP_NOBORDER );
-    wxPanel*          chat = new wxPanel( splitter );
+    m_splitter = new wxSplitterWindow( this, wxID_ANY, wxDefaultPosition, wxDefaultSize,
+                                       wxSP_LIVE_UPDATE | wxSP_NOBORDER );
 
-    m_steps = new CLAUDE_STEPS_PANEL( splitter, m_host );
+    wxPanel* chat = new wxPanel( m_splitter );
+
+    m_steps = new CLAUDE_STEPS_PANEL( m_splitter, m_host );
 
     wxBoxSizer* mainSizer = new wxBoxSizer( wxVERTICAL );
     wxBoxSizer* topSizer = new wxBoxSizer( wxHORIZONTAL );
@@ -80,13 +82,43 @@ CLAUDE_CHAT_PANEL::CLAUDE_CHAT_PANEL( wxWindow* aParent, CLAUDE_HOST aHost ) :
     mainSizer->Add( inputSizer, 0, wxEXPAND | wxALL, gap );
     chat->SetSizer( mainSizer );
 
-    splitter->SetMinimumPaneSize( FromDIP( 110 ) );
-    splitter->SetSashGravity( 0.4 );
-    splitter->SplitHorizontally( m_steps, chat, FromDIP( 150 ) );
+    m_splitter->SetMinimumPaneSize( FromDIP( 110 ) );
+    m_splitter->SplitHorizontally( m_steps, chat, FromDIP( 150 ) );
 
     wxBoxSizer* outerSizer = new wxBoxSizer( wxVERTICAL );
-    outerSizer->Add( splitter, 1, wxEXPAND );
+    outerSizer->Add( m_splitter, 1, wxEXPAND );
     SetSizer( outerSizer );
+
+    m_splitter->Bind( wxEVT_SIZE,
+                      [this]( wxSizeEvent& aEvent )
+                      {
+                          aEvent.Skip();
+                          CallAfter( &CLAUDE_CHAT_PANEL::fitSteps );
+                      } );
+
+    m_splitter->Bind( wxEVT_SPLITTER_SASH_POS_CHANGING,
+                      [this]( wxSplitterEvent& aEvent )
+                      {
+                          aEvent.Skip();
+                          m_sashMoved = true;
+                      } );
+
+    // The new size takes effect later, and only then the scroll range is right.
+    m_page->Bind( wxEVT_SIZE,
+                  [this]( wxSizeEvent& aEvent )
+                  {
+                      aEvent.Skip();
+
+                      if( !m_scrollToEnd )
+                          return;
+
+                      CallAfter(
+                              [this]()
+                              {
+                                  m_page->Scroll( 0, m_page->GetScrollRange( wxVERTICAL ) );
+                                  m_scrollToEnd = false;
+                              } );
+                  } );
 
     // Wait until the change is complete, and check only once for many changes.
     m_changeTimer.Bind( wxEVT_TIMER,
@@ -227,6 +259,40 @@ void CLAUDE_CHAT_PANEL::onThemeChanged( wxSysColourChangedEvent& aEvent )
 }
 
 
+void CLAUDE_CHAT_PANEL::fitSteps()
+{
+    const int height = m_splitter->GetClientSize().y;
+
+    if( m_sashMoved || height < 2 * m_splitter->GetMinimumPaneSize() )
+        return;
+
+    const int wanted = std::min( m_steps->WantedHeight(), height * 9 / 20 );
+    const int position = std::max( wanted, m_splitter->GetMinimumPaneSize() );
+
+    if( position != m_splitter->GetSashPosition() )
+    {
+        m_scrollToEnd = isAtEnd();
+        m_splitter->SetSashPosition( position );
+    }
+}
+
+
+bool CLAUDE_CHAT_PANEL::isAtEnd() const
+{
+    if( m_scrollToEnd )
+        return true;
+
+    int unit = 0;
+    int height = 0;
+
+    m_page->GetScrollPixelsPerUnit( nullptr, &unit );
+    m_page->GetVirtualSize( nullptr, &height );
+
+    return m_page->GetScrollPos( wxVERTICAL ) * unit + m_page->GetClientSize().y
+           >= height - FromDIP( 40 );
+}
+
+
 void CLAUDE_CHAT_PANEL::refresh()
 {
     using ACCOUNT = CLAUDE_SESSION::ACCOUNT;
@@ -259,7 +325,11 @@ void CLAUDE_CHAT_PANEL::refresh()
     m_send->SetLabel( m_session->IsBusy() ? _( "Stop" ) : _( "Send" ) );
     m_send->Enable( !needsAccount );
     m_status->GetParent()->Layout();
+
+    bool atEnd = isAtEnd();
+
     m_steps->Update();
+    fitSteps();
 
     wxString page = buildPage();
 
@@ -269,16 +339,7 @@ void CLAUDE_CHAT_PANEL::refresh()
     m_shownPage = page;
 
     // Follow the answer, unless the user has scrolled up to read something.
-    int  unit = 0;
-    int  x = 0;
-    int  y = 0;
-    int  height = 0;
-
-    m_page->GetScrollPixelsPerUnit( nullptr, &unit );
-    m_page->GetViewStart( &x, &y );
-    m_page->GetVirtualSize( nullptr, &height );
-
-    bool atEnd = ( y * unit + m_page->GetClientSize().y ) >= height - FromDIP( 40 );
+    int y = m_page->GetScrollPos( wxVERTICAL );
 
     m_page->Freeze();
     m_page->SetPage( page );

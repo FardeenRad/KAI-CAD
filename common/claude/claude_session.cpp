@@ -310,6 +310,9 @@ void CLAUDE_SESSION::kill( PROCESS*& aProcess, long aPid )
 
     aProcess->Abandon();
 
+    // It can end by itself just before this, which Windows reports as an error.
+    wxLogNull quiet;
+
 #ifdef __WXMSW__
     // A console program has no window that could receive a polite request.
     wxProcess::Kill( aPid, wxSIGKILL, wxKILL_CHILDREN );

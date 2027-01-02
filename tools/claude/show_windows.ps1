@@ -105,6 +105,7 @@ function Start-Kicad( [string] $Program, [string] $File )
     Assert-Running
     $script:tops = [Win]::Tops( $process.Id )
     $tops | ForEach-Object { "  window: $( [Win]::Describe( $_ ) )" } | Out-Host
+    if( $tops | Where-Object { [Win]::Describe( $_ ) -match 'Error' } ) { throw 'KiCad shows an error' }
     $process.Refresh()
     $script:main = $process.MainWindowHandle
     $null = [Win]::ShowWindow( $main, 3 )

@@ -27,6 +27,7 @@
 
 #include <wx/button.h>
 #include <wx/gauge.h>
+#include <wx/html/htmlcell.h>
 #include <wx/intl.h>
 #include <wx/settings.h>
 #include <wx/sizer.h>
@@ -187,6 +188,15 @@ void CLAUDE_STEPS_PANEL::onProceed()
 }
 
 
+int CLAUDE_STEPS_PANEL::WantedHeight() const
+{
+    wxHtmlContainerCell* content = m_page->GetInternalRepresentation();
+
+    return GetSize().y - m_page->GetClientSize().y + ( content ? content->GetHeight() : 0 )
+           + FromDIP( 8 );
+}
+
+
 void CLAUDE_STEPS_PANEL::updateGlow( bool aReadyToSave )
 {
     const CLAUDE_TASK* task = m_session->Tasks().Current();
@@ -342,7 +352,7 @@ wxString CLAUDE_STEPS_PANEL::buildPage() const
                 body += wxS( "<br>" ) + line( red, m_session->Problem() );
 
             html += wxString::Format( wxS( "<tr bgcolor=\"%s\"><td width=\"16\" valign=\"top\">"
-                                           "<b>&#9654;</b></td><td>%s</td></tr>" ),
+                                           "<b>&#9658;</b></td><td>%s</td></tr>" ),
                                       nowColour, body );
             continue;
         }

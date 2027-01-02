@@ -131,6 +131,10 @@ jobs:
         shell: pwsh
         run: tools/claude/check_windows.ps1 -Folder "$PWD\out\KiCad-Claude" -Demo "$PWD\demos\ecc83\ecc83-pp" -Pictures "$PWD\check"
 
+      - name: Show the chat
+        shell: pwsh
+        run: tools/claude/show_windows.ps1 -Folder "$PWD\out\KiCad-Claude" -Demo "$PWD\demos\ecc83" -Pictures "$PWD\check"
+
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -154,7 +158,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${{ github.run_number }}" KiCad-Claude-windows.zip `
+          gh release create "build-${{ github.run_number }}" KiCad-Claude-windows.zip (Get-Item check\*.png) `
             --target "${{ github.sha }}" `
             --title "KiCad with Claude, build ${{ github.run_number }}" `
             --notes "Unzip the folder and start bin\kicad.exe. Based on KiCad 10.0.9."

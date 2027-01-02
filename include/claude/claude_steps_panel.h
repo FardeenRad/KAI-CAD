@@ -47,6 +47,9 @@ public:
     /// Show the current state of the session.
     void Update() override;
 
+    /// The height that shows all steps without scrolling.
+    int WantedHeight() const;
+
     /// The user saved.  Check the current task and go on as far as possible.
     void DocumentSaved();
 

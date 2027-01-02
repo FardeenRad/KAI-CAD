@@ -33,6 +33,7 @@ class CLAUDE_STEPS_PANEL;
 class HTML_WINDOW;
 class wxButton;
 class wxHtmlLinkEvent;
+class wxSplitterWindow;
 class wxStaticText;
 class wxTextCtrl;
 
@@ -87,12 +88,21 @@ private:
     void onThemeChanged( wxSysColourChangedEvent& aEvent );
     void refresh();
 
+    /// Give the steps the room that they need, and the chat the rest.
+    void fitSteps();
+
+    /// The end of the conversation is visible.
+    bool isAtEnd() const;
+
     wxString buildPage() const;
 
 private:
     CLAUDE_HOST                     m_host;
     std::shared_ptr<CLAUDE_SESSION> m_session;
 
+    wxSplitterWindow*   m_splitter;
+    bool                m_sashMoved; ///< The user chose the size of the steps.
+    bool                m_scrollToEnd; ///< Waits for a new size.
     CLAUDE_STEPS_PANEL* m_steps;
     wxTimer             m_changeTimer;
 
